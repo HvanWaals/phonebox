@@ -198,6 +198,29 @@ b47da3d09583268d7bacef2d4375555313bf455af8a3ab16fd4d7ee95082826e  PhoneBoxAgent-
     }
 
     [Fact]
+    public void TheAppCountsAsInstalledOnlyForTheUserOnTheScreen()
+    {
+        Assert.Equal(0, UpdateService.ForegroundUser("0\n"));
+        Assert.Equal(10, UpdateService.ForegroundUser("10\r\n"));
+        Assert.Equal(0, UpdateService.ForegroundUser("usage: am [subcommand] [options]\n")); // Android 5 and 6
+        Assert.Null(UpdateService.ForegroundUser(""));
+        Assert.Null(UpdateService.ForegroundUser("error: device offline\n"));
+
+        const string app = "Packages:\n  Package [net.oxog.phonebox.deskpanel] (3ec2f24):\n    versionName=0.9.29\n";
+        // Samsung's Dual Messenger is user 95
+        var both = app + "    User 0: ceDataInode=1 installed=true hidden=false\n    User 95: ceDataInode=2 installed=true hidden=false\n";
+        var dualOnly = app + "    User 0: ceDataInode=0 installed=false hidden=false\n    User 95: ceDataInode=2 installed=true hidden=false\n";
+        Assert.True(UpdateService.AppInstalledFor(both, 0));
+        Assert.True(UpdateService.AppInstalledFor(both, 95));
+        Assert.False(UpdateService.AppInstalledFor(dualOnly, 0));
+        Assert.True(UpdateService.AppInstalledFor(dualOnly, 95));
+        Assert.False(UpdateService.AppInstalledFor(dualOnly, 10));          // a user with no line doesn't have it
+        Assert.True(UpdateService.AppInstalledFor(app, 0));                 // no per-user lines (an older Android)
+        Assert.False(UpdateService.AppInstalledFor("Unable to find package: net.oxog.phonebox.deskpanel\n", 0));
+        Assert.Null(UpdateService.AppInstalledFor("", 0));
+    }
+
+    [Fact]
     public void APhoneStaysPendingUntilItsOwnUpdateWorks()
     {
         Assert.Equal(["A"], UpdateService.NextPhoneRetry([], attempted: ["A", "B"], failed: ["A"]));
@@ -352,7 +375,9 @@ b47da3d09583268d7bacef2d4375555313bf455af8a3ab16fd4d7ee95082826e  PhoneBoxAgent-
         var prevAppVer = UpdateService.AppVersion;
         try
         {
-            // SERA has the app, SERB answers "Unable to find package", SERC gives no answer; installs are listed in installs.txt
+            // SERA has the app, SERB answers "Unable to find package", SERC gives no answer, SERD has it only in another
+            // Android user (Samsung's Dual Messenger, user 95); installs are listed in installs.txt, with their arguments
+            // in args.txt
             string fakeAdb;
             if (OperatingSystem.IsWindows())
             {
@@ -362,10 +387,13 @@ b47da3d09583268d7bacef2d4375555313bf455af8a3ab16fd4d7ee95082826e  PhoneBoxAgent-
                     if "%4"=="dumpsys" (
                       if "%2"=="SERA" ( echo     versionName=0.0.1 & exit /b 0 )
                       if "%2"=="SERB" ( echo Unable to find package: net.oxog.phonebox.deskpanel & exit /b 0 )
+                      if "%2"=="SERD" ( echo     versionName=0.0.1& echo       User 0: ceDataInode=0 installed=false hidden=false& echo       User 95: ceDataInode=7 installed=true hidden=false& exit /b 0 )
                       exit /b 0
                     )
+                    if "%4"=="am" ( echo 0& exit /b 0 )
                     if "%3"=="install" (
                       echo %2>>"%~dp0installs.txt"
+                      echo %*>>"%~dp0args.txt"
                       echo Success
                       exit /b 0
                     )
@@ -380,9 +408,11 @@ b47da3d09583268d7bacef2d4375555313bf455af8a3ab16fd4d7ee95082826e  PhoneBoxAgent-
                     "if [ \"$4\" = \"dumpsys\" ]; then",
                     "  if [ \"$2\" = \"SERA\" ]; then echo '    versionName=0.0.1'; fi",
                     "  if [ \"$2\" = \"SERB\" ]; then echo 'Unable to find package: net.oxog.phonebox.deskpanel'; fi",
+                    "  if [ \"$2\" = \"SERD\" ]; then printf '    versionName=0.0.1\\n      User 0: ceDataInode=0 installed=false hidden=false\\n      User 95: ceDataInode=7 installed=true hidden=false\\n'; fi",
                     "  exit 0",
                     "fi",
-                    "if [ \"$3\" = \"install\" ]; then echo \"$2\" >> \"$(dirname \"$0\")/installs.txt\"; echo Success; exit 0; fi",
+                    "if [ \"$4\" = \"am\" ]; then echo 0; exit 0; fi",
+                    "if [ \"$3\" = \"install\" ]; then echo \"$2\" >> \"$(dirname \"$0\")/installs.txt\"; echo \"$*\" >> \"$(dirname \"$0\")/args.txt\"; echo Success; exit 0; fi",
                     "echo ok", ""));
                 File.SetUnixFileMode(fakeAdb, (UnixFileMode)0b111_101_101);
             }
@@ -438,12 +468,16 @@ b47da3d09583268d7bacef2d4375555313bf455af8a3ab16fd4d7ee95082826e  PhoneBoxAgent-
             Assert.DoesNotContain("SERC", only.Status().Error ?? "");
             missingField.SetValue(adb, Array.Empty<string>());
 
-            // the phone with the app is updated; the one without it and the silent one are not
-            devicesField.SetValue(adb, new[] { "SERA", "SERB", "SERC" });
+            // the phone with the app is updated; the one without it, the silent one and the one that has it only in
+            // another Android user are not
+            devicesField.SetValue(adb, new[] { "SERA", "SERB", "SERC", "SERD" });
             var mixed = NewService("dl2");
             await mixed.CheckAsync();
             await mixed.ApplyAsync();
             Assert.Equal(["SERA"], Installed());
+            // and only for the user on the screen: without --user, Android installs for every user and profile (#960)
+            var args = File.ReadAllLines(Path.Combine(dir, "args.txt")).Where(l => l.Trim().Length > 0).ToArray();
+            Assert.All(args, a => Assert.Contains("--user 0", a));
             Assert.Equal(ver, UpdateService.AppVersion);
             // SERC never answered, so its update is still pending: it is asked again on the next round
             Assert.True(mixed.Status().AppUpdate);

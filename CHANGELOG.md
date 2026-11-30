@@ -32,6 +32,10 @@
   no answer before the card's seconds run out, or PhoneBox closed, the call goes ahead as usual, so an unreachable
   phone can never wedge the agent, and reading or any other tool is never sent. Each agent has its own switch and its
   own label on the card (#904, [Pacoaldev](https://github.com/Pacoaldev)).
+- Phone app install and update: only for the Android user on the phone's screen. Without that, Android installed the
+  app for every user and profile, so it also appeared in Samsung's Dual Messenger and Secure Folder; an app that is
+  only in such a profile is now left alone by updates, and the log says so (#960, report by
+  [harafuhub](https://github.com/harafuhub)).
 
 ## 0.10.2 — 2026-11-30
 
