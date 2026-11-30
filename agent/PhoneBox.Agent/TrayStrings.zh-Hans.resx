@@ -13,37 +13,37 @@
         <value>System.Resources.ResXResourceWriter, System.Windows.Forms</value>
     </resheader>
     <data xml:space="preserve" name="settings">
-        <value>设置</value>
+        <value>设置…</value>
     </data>
     <data xml:space="preserve" name="openPanel">
-        <value>手机上打开面板</value>
+        <value>在手机上打开面板</value>
     </data>
     <data xml:space="preserve" name="editConfig">
         <value>编辑 config.json</value>
     </data>
     <data xml:space="preserve" name="openLog">
-        <value>開放日志</value>
+        <value>打开日志</value>
     </data>
     <data xml:space="preserve" name="autostart">
-        <value>开始 Windows</value>
+        <value>随 Windows 启动</value>
     </data>
     <data xml:space="preserve" name="quit">
         <value>退出</value>
     </data>
     <data xml:space="preserve" name="connected">
-        <value>电话连接({0})</value>
+        <value>手机已连接（{0}）</value>
     </data>
     <data xml:space="preserve" name="disconnected">
-        <value>没有连接电话</value>
+        <value>没有已连接的手机</value>
     </data>
     <data xml:space="preserve" name="tooltipConnected">
-        <value>PhoneBox 电话连接</value>
+        <value>PhoneBox — 手机已连接</value>
     </data>
     <data xml:space="preserve" name="tooltipWaiting">
-        <value>PhoneBox 等待电话</value>
+        <value>PhoneBox — 等待手机连接</value>
     </data>
     <data xml:space="preserve" name="autostartError">
-        <value>无法更改启动快捷方式: {0} .</value>
+        <value>无法更改启动快捷方式：{0}</value>
     </data>
     <data xml:space="preserve" name="portTaken">
         <value>PhoneBox 无法启动：端口 {0} 正被 {1} 占用。请关闭该程序，然后重新启动 PhoneBox。</value>
