@@ -769,11 +769,15 @@ public sealed class UpdateService(ConfigStore cfg, AdbReverse adb, IHostApplicat
     /// <summary>The user id "am get-current-user" printed; 0 for an Android that has no such command; null for no answer.</summary>
     internal static int? ForegroundUser(string output)
     {
-        var t = output.Trim();
-        if (t.Length > 0 && t.Length <= 9 && t.All(char.IsAsciiDigit)) return int.Parse(t, System.Globalization.CultureInfo.InvariantCulture);
-        // nothing, or adb's own error ("error: device offline"): no answer, so nothing is done on a guess
-        if (t.Length == 0 || t.StartsWith("error:", StringComparison.Ordinal) || t.Contains("adb: ", StringComparison.Ordinal)) return null;
-        return 0; // an older am that prints its usage: one user, 0
+        // a line that is only the id: adb's own lines ("* daemon started successfully") can come with it
+        foreach (var raw in output.Split('\n'))
+        {
+            var t = raw.Trim();
+            if (t.Length is > 0 and <= 9 && t.All(char.IsAsciiDigit)) return int.Parse(t, System.Globalization.CultureInfo.InvariantCulture);
+        }
+        // Android 5 and 6 have no such command and say so with am's usage: one user, 0
+        if (output.Contains("Unknown command", StringComparison.Ordinal) || output.Contains("usage: am", StringComparison.Ordinal)) return 0;
+        return null; // nothing, adb's own error, or anything else: no answer, so nothing is done on a guess
     }
 
     /// <summary>

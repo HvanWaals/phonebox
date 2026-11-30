@@ -202,7 +202,12 @@ b47da3d09583268d7bacef2d4375555313bf455af8a3ab16fd4d7ee95082826e  PhoneBoxAgent-
     {
         Assert.Equal(0, UpdateService.ForegroundUser("0\n"));
         Assert.Equal(10, UpdateService.ForegroundUser("10\r\n"));
-        Assert.Equal(0, UpdateService.ForegroundUser("usage: am [subcommand] [options]\n")); // Android 5 and 6
+        Assert.Equal(0, UpdateService.ForegroundUser("Error: Unknown command: get-current-user\nusage: am [subcommand] [options]\n")); // Android 5 and 6
+        Assert.Equal(0, UpdateService.ForegroundUser("usage: am [subcommand] [options]\n"));
+        // adb starting its server says so in the same output: the id still counts, and that text alone is no answer
+        Assert.Equal(10, UpdateService.ForegroundUser("* daemon not running; starting now at tcp:5037\n* daemon started successfully\n10\n"));
+        Assert.Null(UpdateService.ForegroundUser("* daemon not running; starting now at tcp:5037\n* daemon started successfully\n"));
+        Assert.Null(UpdateService.ForegroundUser("ok\n"));
         Assert.Null(UpdateService.ForegroundUser(""));
         Assert.Null(UpdateService.ForegroundUser("error: device offline\n"));
 
@@ -250,6 +255,7 @@ b47da3d09583268d7bacef2d4375555313bf455af8a3ab16fd4d7ee95082826e  PhoneBoxAgent-
                     @echo off
                     set /p MODE=<"%~dp0mode.txt"
                     if "%4"=="dumpsys" ( echo     versionName=0.0.1 & exit /b 0 )
+                    if "%4"=="am" ( echo 0& exit /b 0 )
                     if "%3"=="install" (
                       if "%MODE%"=="fail" ( echo Failure [LOCKED] & exit /b 1 )
                       if "%MODE%"=="%2" ( echo Failure [LOCKED] & exit /b 1 )
@@ -262,7 +268,7 @@ b47da3d09583268d7bacef2d4375555313bf455af8a3ab16fd4d7ee95082826e  PhoneBoxAgent-
             else
             {
                 fakeAdb = Path.Combine(dir, "adb");
-                File.WriteAllText(fakeAdb, "#!/bin/sh\nMODE=$(cat \"$(dirname \"$0\")/mode.txt\")\nif [ \"$4\" = \"dumpsys\" ]; then echo '    versionName=0.0.1'; exit 0; fi\nif [ \"$3\" = \"install\" ]; then\n  if [ \"$MODE\" = \"fail\" ] || [ \"$MODE\" = \"$2\" ]; then echo 'Failure [LOCKED]'; exit 1; fi\n  echo 'Success'; exit 0\nfi\necho ok\n");
+                File.WriteAllText(fakeAdb, "#!/bin/sh\nMODE=$(cat \"$(dirname \"$0\")/mode.txt\")\nif [ \"$4\" = \"dumpsys\" ]; then echo '    versionName=0.0.1'; exit 0; fi\nif [ \"$4\" = \"am\" ]; then echo 0; exit 0; fi\nif [ \"$3\" = \"install\" ]; then\n  if [ \"$MODE\" = \"fail\" ] || [ \"$MODE\" = \"$2\" ]; then echo 'Failure [LOCKED]'; exit 1; fi\n  echo 'Success'; exit 0\nfi\necho ok\n");
                 File.SetUnixFileMode(fakeAdb, (UnixFileMode)0b111_101_101);
             }
 
@@ -548,6 +554,7 @@ b47da3d09583268d7bacef2d4375555313bf455af8a3ab16fd4d7ee95082826e  PhoneBoxAgent-
                 File.WriteAllText(fakeAdb, """
                     @echo off
                     if "%4"=="dumpsys" (echo     versionName=0.0.1& exit /b 0)
+                    if "%4"=="am" (echo 0& exit /b 0)
                     if not "%3"=="install" (echo ok& exit /b 0)
                     echo.>"%~dp0installing"
                     :hold
@@ -559,7 +566,7 @@ b47da3d09583268d7bacef2d4375555313bf455af8a3ab16fd4d7ee95082826e  PhoneBoxAgent-
             else
             {
                 fakeAdb = Path.Combine(dir, "adb");
-                File.WriteAllText(fakeAdb, "#!/bin/sh\nD=$(dirname \"$0\")\nif [ \"$4\" = dumpsys ]; then echo '    versionName=0.0.1'; exit 0; fi\nif [ \"$3\" != install ]; then echo ok; exit 0; fi\n"
+                File.WriteAllText(fakeAdb, "#!/bin/sh\nD=$(dirname \"$0\")\nif [ \"$4\" = dumpsys ]; then echo '    versionName=0.0.1'; exit 0; fi\nif [ \"$4\" = am ]; then echo 0; exit 0; fi\nif [ \"$3\" != install ]; then echo ok; exit 0; fi\n"
                     + "touch \"$D/installing\"\nwhile [ ! -e \"$D/gate\" ]; do sleep 0.1; done\necho Success\n");
                 File.SetUnixFileMode(fakeAdb, (UnixFileMode)0b111_101_101);
             }
