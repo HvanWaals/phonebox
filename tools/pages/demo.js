@@ -1190,6 +1190,25 @@
       return json({ error: 'code not in watchlist' }, 404);
     }
     if (path === '/api/workbuddy/hook') return json({ installed: false, path: '~/.workbuddy/settings.json' });
+    if (path === '/api/pets') {
+      const cfg = await config();
+      const custom = store.get('pb-demo-pets', []);
+      return json({
+        pets: [{ id: 'gemini-maiden', displayName: 'Gemini娘', description: '蓝紫猫耳异色瞳Gemini。', spriteVersionNumber: 2, kind: 'person', builtin: true, rev: 1 }, ...custom],
+        defaultPetId: cfg.pet?.defaultPetId || 'gemini-maiden',
+        llmEnabled: !!cfg.pet?.llmEnabled,
+      });
+    }
+    if (path === '/api/pets/chat' && method === 'POST') {
+      const text = q.get('text') || '';
+      return json({ ok: true, mood: 'waving', reply: `收到“${text.slice(0, 20)}”——这是星海猫猫的演示模式回应哦！` });
+    }
+    if (path === '/api/settings/pets' && method === 'POST') {
+      return json({ version: cfgVersion(), pets: [{ id: 'gemini-maiden', displayName: 'Gemini娘', description: '蓝紫猫耳异色瞳Gemini。', spriteVersionNumber: 2, kind: 'person', builtin: true, rev: 1 }] });
+    }
+    if (path.startsWith('/api/settings/pets/') && method === 'DELETE') {
+      return json({ version: cfgVersion(), pets: [{ id: 'gemini-maiden', displayName: 'Gemini娘', description: '蓝紫猫耳异色瞳Gemini。', spriteVersionNumber: 2, kind: 'person', builtin: true, rev: 1 }] });
+    }
     if (path === '/api/guba') return json({
       posts: [{ id: 'demo-1', title: 'Morning market notes', author: 'Demo user', time: '2026-01-01 09:20', reads: 36, comments: 2 }],
       updated: now(),

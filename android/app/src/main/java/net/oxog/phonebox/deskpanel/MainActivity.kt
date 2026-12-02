@@ -1222,7 +1222,7 @@ class MainActivity : Activity(), SensorEventListener {
         private const val PANEL_HEADER = "X-PhoneBox-Panel"
         private const val TIMEOUT_HEADER = "X-PhoneBox-Timeout"
         private val READ_ONLY_IMAGES = setOf("/agent/api/art", "/agent/api/controls/radio-logo", "/agent/api/apps/icon", "/agent/api/discord/img", "/agent/api/shortcuts/icon",
-            "/agent/api/steam/cover", "/agent/api/wallpaper")
+            "/agent/api/steam/cover", "/agent/api/wallpaper", "/agent/api/pets/spritesheet")
         private val PASSED_HEADERS = setOf("content-security-policy", "x-content-type-options")
         private val DOCUMENT_TYPES = setOf("text/html", "application/xhtml+xml", "image/svg+xml", "text/xml", "application/xml")
         private fun FORBIDDEN() = WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", NO_STORE, java.io.ByteArrayInputStream(ByteArray(0)))

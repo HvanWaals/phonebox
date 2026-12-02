@@ -975,6 +975,30 @@ nav a.on::before { color: var(--accent); }
       </div>
 
       <div class="card">
+        <h3 data-i18n="s.pet.title">Desktop pet</h3>
+        <p class="hint" style="margin:0 0 12px" data-i18n="s.pet.hint">Configure the built-in Gemini娘 companion, import custom .codex-pet.zip spritesheets, and optionally enable AI chat (off by default).</p>
+        <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px">
+          <div class="field" style="margin:0;min-width:240px;flex:1;max-width:340px">
+            <label data-i18n="s.pet.defaultPet" for="petDefaultSelect">Default pet</label>
+            <select id="petDefaultSelect" data-bind="pet.defaultPetId"></select>
+          </div>
+          <input type="file" id="petUploadFile" accept=".zip,.codex-pet,application/zip" style="display:none">
+          <button class="btn sm" type="button" id="petUploadBtn" data-i18n="s.pet.upload">Import .codex-pet.zip…</button>
+          <button class="btn sm" type="button" id="petRemoveBtn" data-i18n="s.k.remove" hidden>Remove</button>
+        </div>
+        <div class="row" style="margin-bottom:10px"><label class="switch"><input type="checkbox" data-bind="pet.llmEnabled" aria-labelledby="petLlmLabel"><span></span></label> <span id="petLlmLabel" data-i18n="s.pet.llmEnable">Enable optional AI chat for the Desktop pet widget</span></div>
+        <div class="row" style="gap:10px;flex-wrap:wrap;margin-bottom:8px">
+          <div class="field" style="flex:2;min-width:240px;margin:0"><label data-i18n="s.pet.apiUrl" for="petApiUrl">Chat API URL (OpenAI-compatible)</label><input id="petApiUrl" type="text" data-bind="pet.apiUrl" placeholder="https://generativelanguage.googleapis.com/v1beta/openai/chat/completions" autocomplete="off" spellcheck="false"></div>
+          <div class="field" style="flex:1;min-width:160px;margin:0"><label data-i18n="s.pet.model" for="petModel">Model</label><input id="petModel" type="text" data-bind="pet.model" placeholder="gemini-2.5-flash" autocomplete="off" spellcheck="false"></div>
+        </div>
+        <div class="row" style="gap:8px;align-items:flex-end;margin-bottom:8px;max-width:480px">
+          <div class="field" style="flex:1;margin:0"><label data-i18n="s.pet.apiKey" for="petApiKey">API key</label><input id="petApiKey" type="password" autocomplete="new-password"></div>
+          <button class="btn sm" type="button" id="petApiKeyRemove" data-i18n="s.pet.removeKey" hidden>Remove the saved key</button>
+        </div>
+        <div class="field" style="max-width:640px;margin:0"><label data-i18n="s.pet.systemPrompt" for="petSystemPrompt">Custom persona prompt (optional)</label><textarea id="petSystemPrompt" rows="2" data-bind="pet.systemPrompt" data-i18n-placeholder="s.pet.systemPromptPlaceholder"></textarea></div>
+      </div>
+
+      <div class="card">
         <h3 data-i18n="s.approvals.title">AI coding agent permission prompts</h3>
         <p class="hint" style="margin:0 0 12px" data-i18n-html="s.approvals.hint">When Codex or Claude Code asks for permission, the phone shows the request with <b>Allow</b> and <b>Deny</b>. Install the hook for each agent you use; existing hook files are preserved and backed up.</p>
         <div class="row" style="margin-bottom:8px"><b style="min-width:92px" data-i18n="s.approvals.codex">Codex</b><button class="btn" id="codexHookBtn" data-i18n="s.claude.installHook">Install hook</button><span class="hint" id="codexHookState"></span></div>
@@ -1155,6 +1179,7 @@ nav a.on::before { color: var(--accent); }
 <script src="../panel/locale-zh.js"></script>
 <script src="../panel/locale-zz-night.js"></script>
 <script src="../panel/locale-zz-prayer.js"></script>
+<script src="../panel/locale-zz-pet.js"></script>
 <script src="../panel/i18n.js"></script>
 <script src="../panel/appearance.js"></script>
 <script>
@@ -1879,6 +1904,7 @@ function sendPreview() {
   // the settings file has no wallpaper revision (the agent adds it for the phone): the preview gets the picture shown
   // here, so the darkening and blur being edited can be seen on it
   config.wallpaperRev = wallpaperShown;
+  config.pet = { ...(config.pet || {}), petsRev: petsShownRev };
   if (previewFrame && previewReady && stageMode === 'live')
     previewFrame.contentWindow.postMessage({ type: 'phonebox-preview', config, page: selPage }, location.origin);
   if (appearancePreviewFrame && appearancePreviewReady)
@@ -4708,11 +4734,13 @@ function bindForm() {
       if (p === 'bridge.notifications') renderBridge();
       if (p === 'claude.answerQuestions') renderClaudeAnswers();
       if (p === 'photos.source' || p === 'photos.immichUrl' || p === 'photos.immichKey') renderPhotoSource();
+      if (p === 'pet.defaultPetId') renderPetButtons();
       changed();
     };
   });
   bindCodexBar();
   renderMqtt();
+  renderPet();
   renderClaudeDirs();
   renderBridge();
   renderClaudeAnswers();
@@ -4874,6 +4902,7 @@ function fillDefaults() {
   // Pi and Gentle Shell ask through the same hook; the switches are what tells the two prompts apart
   cfg.pi = { sessions: false, shareSessionTitles: false, phoneApprovals: false, ...cfg.pi };
   cfg.gentleShell = { sessions: false, shareSessionTitles: false, phoneApprovals: false, ...cfg.gentleShell };
+  cfg.pet = { defaultPetId: 'gemini-maiden', llmEnabled: false, apiUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', model: 'gemini-2.5-flash', systemPrompt: '', ...cfg.pet };
 }
 
 async function load() {
@@ -5086,6 +5115,94 @@ $('wallpaperFile').onchange = (e) => {
 };
 $('wallpaperRemove').onclick = () => sendWallpaper('DELETE');
 refreshWallpaper();
+
+// ---------------------------------------------------------------- desktop pet (Settings › General)
+let petList = [{ id: 'gemini-maiden', displayName: 'Gemini娘', builtin: true, rev: 1 }];
+let petsShownRev = '0';
+function renderPetButtons() {
+  const sel = $('petDefaultSelect');
+  const cur = (cfg?.pet?.defaultPetId || 'gemini-maiden');
+  const found = petList.find((p) => p.id === cur);
+  $('petRemoveBtn').hidden = !found || !!found.builtin;
+}
+function renderPetSelect() {
+  const sel = $('petDefaultSelect');
+  if (!sel) return;
+  const target = cfg?.pet?.defaultPetId || 'gemini-maiden';
+  sel.replaceChildren(...petList.map((p) => {
+    const opt = document.createElement('option');
+    opt.value = p.id;
+    opt.textContent = p.displayName || p.id;
+    return opt;
+  }));
+  sel.value = petList.some((p) => p.id === target) ? target : 'gemini-maiden';
+  renderPetButtons();
+}
+function renderPet() {
+  cfg.pet ??= { defaultPetId: 'gemini-maiden', llmEnabled: false, apiUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', model: 'gemini-2.5-flash', systemPrompt: '' };
+  const savedKey = !!cfg.pet.apiKeySet && cfg.pet.apiKey !== '';
+  $('petApiKey').value = typeof cfg.pet.apiKey === 'string' ? cfg.pet.apiKey : '';
+  $('petApiKey').placeholder = savedKey ? '••••••••' : '';
+  $('petApiKeyRemove').hidden = !savedKey;
+  renderPetSelect();
+}
+async function refreshPetsList() {
+  try {
+    const res = await fetch('/api/pets', { cache: 'no-store' });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (Array.isArray(data.pets) && data.pets.length) petList = data.pets;
+    petsShownRev = String(Date.now());
+    renderPetSelect();
+    queuePreview();
+  } catch (_) {}
+}
+$('petApiKey').oninput = () => {
+  if ($('petApiKey').value) cfg.pet.apiKey = $('petApiKey').value;
+  else delete cfg.pet.apiKey;
+  changed();
+};
+$('petApiKeyRemove').onclick = () => { cfg.pet.apiKey = ''; $('petApiKey').value = ''; renderPet(); changed(); };
+$('petUploadBtn').onclick = () => $('petUploadFile').click();
+$('petUploadFile').onchange = async (e) => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  const headers = { 'Content-Type': 'application/zip' };
+  if (cfgVersion) headers['X-Config-Version'] = cfgVersion;
+  try {
+    const res = await fetch('/api/settings/pets', { method: 'POST', headers, body: f });
+    const j = await res.json().catch(() => ({}));
+    if (j.version) cfgVersion = j.version;
+    if (!res.ok) throw new Error(j.error || t('s.k.uploadFailed'));
+    if (Array.isArray(j.pets)) petList = j.pets;
+    if (j.pet?.id) { cfg.pet.defaultPetId = j.pet.id; changed(); }
+    petsShownRev = String(Date.now());
+    renderPetSelect();
+    queuePreview();
+    toast(t('s.pet.uploaded', { name: j.pet?.displayName || j.pet?.id || '' }));
+  } catch (err) { toast(err.message, true); }
+};
+$('petRemoveBtn').onclick = async () => {
+  const id = $('petDefaultSelect').value;
+  if (!id || id === 'gemini-maiden') return;
+  const headers = {};
+  if (cfgVersion) headers['X-Config-Version'] = cfgVersion;
+  try {
+    const res = await fetch('/api/settings/pets/' + encodeURIComponent(id), { method: 'DELETE', headers });
+    const j = await res.json().catch(() => ({}));
+    if (j.version) cfgVersion = j.version;
+    if (!res.ok) throw new Error(j.error || t('s.couldNotSave'));
+    if (Array.isArray(j.pets)) petList = j.pets;
+    cfg.pet.defaultPetId = 'gemini-maiden';
+    petsShownRev = String(Date.now());
+    renderPetSelect();
+    changed();
+    queuePreview();
+    toast(t('s.pet.removed'));
+  } catch (err) { toast(err.message, true); }
+};
+refreshPetsList();
 $('modalClose').onclick = closeModal;
 $('lanPair').onclick = pairOverWifi;
 $('modal').onclick = (e) => { if (e.target.id === 'modal') closeModal(); };

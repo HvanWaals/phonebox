@@ -26,13 +26,24 @@ internal static class StackWidgets
         catch (JsonException) { return []; }
     }
 
-    public static Dictionary<string, JsonElement>? PublicOptions(WidgetConfig w)
+    public static Dictionary<string, JsonElement>? PublicOptions(WidgetConfig w, AgentConfig? cfg = null, PetStore? pets = null, bool legacyPetHtml = false)
     {
         if (w.Type == "command") return w.Options?.Where(o => o.Key is "title" or "interval").ToDictionary();
+        if (legacyPetHtml && w.Type == "pet" && cfg is not null) return PetHtmlBridge.PublicOptions(w, cfg, pets);
         if (w.Type != "stack" || w.Options is null) return w.Options;
         var options = w.Options.ToDictionary();
         if (options.ContainsKey("widgets")) options["widgets"] = JsonSerializer.SerializeToElement(Children(w)
-            .Select(child => new { id = child.Id, type = child.Type, enabled = child.Enabled, options = child.Options }));
+            .Select(child =>
+            {
+                var useHtml = legacyPetHtml && child.Type == "pet" && cfg is not null;
+                return new
+                {
+                    id = child.Id,
+                    type = useHtml ? "html" : child.Type,
+                    enabled = child.Enabled,
+                    options = useHtml ? PetHtmlBridge.PublicOptions(new WidgetConfig { Id = child.Id, Type = child.Type, Options = child.Options }, cfg!, pets) : child.Options,
+                };
+            }));
         return options;
     }
 }

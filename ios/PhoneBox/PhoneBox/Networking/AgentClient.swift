@@ -121,6 +121,7 @@ final class AgentClient {
     private func identify(_ request: inout URLRequest, token: String) {
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue(appVersion, forHTTPHeaderField: "X-PhoneBox-App")
+        request.setValue("pet", forHTTPHeaderField: "X-PhoneBox-Capabilities")
         request.setValue("ios", forHTTPHeaderField: "X-PhoneBox-Platform")
         request.setValue(deviceID, forHTTPHeaderField: "X-PhoneBox-Device")
         request.setValue(model, forHTTPHeaderField: "X-PhoneBox-Model")

@@ -2062,3 +2062,253 @@ body.controls-top .ap-foot { order: -1; margin-bottom: 4px; }
 .pt-note { margin: auto; font-size: 12px; color: var(--muted); text-align: center; padding: 0 8px; }
 .pt-est { font-size: 10px; color: var(--muted); opacity: .85; text-align: center; }
 .pt-note[hidden], .pt-est[hidden], .pt-next[hidden], .pt-list[hidden] { display: none; }
+
+/* Desktop pet (widgets/pet.js): Codex Pet v2 spritesheet companion & Gemini娘 persona */
+.w-pet {
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  position: relative;
+  overflow: hidden;
+  background: radial-gradient(120% 90% at 82% 10%, rgba(168, 85, 247, .16), transparent 60%),
+              radial-gradient(100% 80% at 15% 15%, rgba(56, 189, 248, .14), transparent 55%),
+              var(--card);
+}
+.w-pet.pet-night {
+  background: radial-gradient(120% 90% at 50% 10%, rgba(129, 140, 248, .22), transparent 65%),
+              radial-gradient(90% 80% at 20% 80%, rgba(192, 132, 252, .12), transparent 60%),
+              var(--card);
+}
+.w-pet.pet-nap {
+  background: radial-gradient(120% 90% at 50% 10%, rgba(99, 102, 241, .16), transparent 65%),
+              #0a0d18;
+}
+.w-pet.pet-nap .pet-stage {
+  filter: brightness(.82) saturate(.92);
+}
+.w-pet.pet-shy .pet-stage {
+  box-shadow: inset 0 0 22px rgba(244, 114, 182, .18);
+}
+.pet-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  z-index: 2;
+}
+.pet-name {
+  font-size: clamp(11px, 7.5cqh, 15px);
+  font-weight: 700;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pet-mood {
+  font-size: clamp(9.5px, 6cqh, 12px);
+  color: #a5b4fc;
+  background: rgba(99, 102, 241, .16);
+  border: 1px solid rgba(129, 140, 248, .28);
+  border-radius: 999px;
+  padding: 1px 7px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.pet-badge {
+  font-size: clamp(9px, 5.5cqh, 11.5px);
+  font-weight: 600;
+  color: #fde68a;
+  background: rgba(245, 158, 11, .16);
+  border: 1px solid rgba(251, 191, 36, .35);
+  border-radius: 999px;
+  padding: 1px 6px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.pet-badge.combo {
+  color: #f9a8d4;
+  background: rgba(236, 72, 153, .18);
+  border-color: rgba(244, 114, 182, .42);
+}
+.pet-badge[hidden] { display: none; }
+.pet-bond {
+  margin-inline-start: auto;
+  font-size: clamp(10px, 6.2cqh, 12.5px);
+  font-weight: 600;
+  color: #f472b6;
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.pet-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  background: linear-gradient(180deg, rgba(15, 23, 42, .22), rgba(30, 27, 75, .28));
+  border: 1px solid rgba(148, 163, 184, .14);
+  transition: box-shadow .3s ease;
+}
+.pet-stars {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(1.5px 1.5px at 16% 24%, rgba(196, 181, 253, .75), transparent),
+    radial-gradient(1.2px 1.2px at 78% 18%, rgba(125, 211, 252, .8), transparent),
+    radial-gradient(1px 1px at 38% 14%, rgba(255, 255, 255, .65), transparent),
+    radial-gradient(1.5px 1.5px at 88% 42%, rgba(216, 180, 254, .65), transparent),
+    radial-gradient(1px 1px at 12% 62%, rgba(147, 197, 253, .55), transparent);
+  opacity: .75;
+}
+.pet-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  position: relative;
+  z-index: 1;
+}
+.pet-bubble {
+  position: absolute;
+  box-sizing: border-box;
+  z-index: 3;
+  pointer-events: none;
+  overflow: visible;
+  filter: drop-shadow(0 4px 14px rgba(2, 6, 23, .46));
+}
+.pet-bubble-svg {
+  position: absolute;
+  pointer-events: none;
+  overflow: visible;
+}
+.pet-bubble-glow {
+  fill: none;
+  stroke: rgba(167, 139, 250, .18);
+  stroke-width: 4;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.w-pet.pet-shy .pet-bubble-glow {
+  stroke: rgba(244, 114, 182, .28);
+}
+.pet-bubble-body {
+  stroke-width: 1.45;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.pet-bubble-text {
+  position: relative;
+  z-index: 1;
+  color: #f1f5f9;
+  font-weight: 500;
+  font-size: clamp(10px, 5.2cqh, 12px);
+  line-height: 1.38;
+  text-shadow: 0 1px 2px rgba(2, 6, 23, .35);
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+.pet-bubble[hidden] { display: none; }
+.pet-bubble.pop { animation: petPop .22s cubic-bezier(.22, 1.25, .36, 1); }
+@keyframes petPop {
+  from { opacity: 0; transform: scale(.84); }
+  to { opacity: 1; transform: scale(1); }
+}
+.pet-fx {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+.pet-spark {
+  position: absolute;
+  font-size: 14px;
+  color: #f9a8d4;
+  text-shadow: 0 0 8px rgba(168, 85, 247, .85);
+  animation: petFloat 1s ease-out forwards;
+}
+@keyframes petFloat {
+  0% { opacity: 0; transform: translateY(4px) scale(.7); }
+  25% { opacity: 1; transform: translateY(-6px) scale(1.1); }
+  100% { opacity: 0; transform: translateY(-28px) scale(.9); }
+}
+.pet-lure, .pet-snack {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  font-size: 16px;
+  line-height: 1;
+  filter: drop-shadow(0 0 6px rgba(196, 181, 253, .75));
+}
+.pet-lure[hidden], .pet-snack[hidden] { display: none; }
+.pet-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  z-index: 2;
+}
+.pet-btn {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, .05);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 4px 6px;
+  font-size: clamp(10px, 6cqh, 12px);
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background .15s, border-color .15s, transform .1s;
+}
+.pet-btn:active { transform: scale(.96); }
+.pet-btn:hover { background: rgba(167, 139, 250, .16); border-color: rgba(167, 139, 250, .45); }
+.pet-btn.pet-btn-icon { flex: none; padding: 4px 7px; font-size: clamp(11px, 6cqh, 13px); }
+.pet-btn[hidden] { display: none; }
+.pet-chat {
+  display: flex;
+  gap: 5px;
+  flex: none;
+  z-index: 2;
+}
+.pet-chat[hidden] { display: none; }
+.pet-input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid rgba(148, 163, 184, .3);
+  background: rgba(15, 23, 42, .45);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-size: 12px;
+  outline: none;
+}
+.pet-input:focus { border-color: rgba(167, 139, 250, .7); }
+.pet-send {
+  flex: none;
+  border: 1px solid rgba(167, 139, 250, .45);
+  background: rgba(139, 92, 246, .28);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+@container (max-height: 155px) {
+  .pet-mood, .pet-badge { display: none; }
+  .pet-actions { gap: 4px; }
+  .pet-btn { padding: 3px 4px; }
+}

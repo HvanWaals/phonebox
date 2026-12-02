@@ -83,6 +83,8 @@ public sealed class AgentConfig
     public MqttConfig Mqtt { get; set; } = new();
     /// <summary>The phone's microphone, played into a virtual audio cable (Windows; off by default).</summary>
     public PhoneMicConfig PhoneMic { get; set; } = new();
+    /// <summary>Desktop pet widget preferences and optional LLM chat settings (the API key never goes to the phone).</summary>
+    public PetConfig Pet { get; set; } = new();
 
     /// <summary>The pages a phone shows: its own selection (Settings › Phones), or all of them.</summary>
     public IEnumerable<PageConfig> PagesFor(string? deviceId)
@@ -111,7 +113,8 @@ public sealed class AgentConfig
     /// <param name="standbyForPhone">Whether an ignored or unselected USB phone should use standby mode.</param>
     /// <param name="bridgeExists">Whether this computer has a phone bridge at all (null uses the platform default).</param>
     public object ToPublic(string? deviceId = null, Func<Shortcut, (long? Rev, bool Upload)>? shortcutIcon = null,
-        long? wallpaperRev = null, bool standbyForPhone = false, bool? bridgeExists = null) => new
+        long? wallpaperRev = null, bool standbyForPhone = false, bool? bridgeExists = null, long? petsRev = null,
+        bool legacyPetHtml = false, PetStore? petStore = null) => new
     {
         weather = Weather,
         codexBar = CodexBar,
@@ -120,14 +123,22 @@ public sealed class AgentConfig
         // this device's own home page (Settings › Phones), when it has one among the pages it shows
         homePage = HomePageFor(deviceId),
         wallpaperRev = wallpaperRev?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        pet = new
+        {
+            defaultPetId = string.IsNullOrWhiteSpace(Pet.DefaultPetId) ? PetStore.BuiltinId : Pet.DefaultPetId.Trim(),
+            llmEnabled = Pet.LlmEnabled && !string.IsNullOrWhiteSpace(Pet.ApiKey) && !string.IsNullOrWhiteSpace(Pet.ApiUrl),
+            petsRev = petsRev?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        },
         pages = PagesFor(deviceId).Select(p => new
         {
             p.Id, p.Title, p.Icon, p.Enabled, p.IdleSec, p.Appearance, p.PhotoBg, p.Upright,
             widgets = (p.Widgets ?? []).Select(w => new
             {
-                w.Id, w.Type, w.X, w.Y, w.W, w.H, w.Appearance, w.Upright, w.LandscapeHidden,
+                w.Id,
+                Type = legacyPetHtml && w.Type == "pet" ? "html" : w.Type,
+                w.X, w.Y, w.W, w.H, w.Appearance, w.Upright, w.LandscapeHidden,
                 // command widgets: only what the panel shows; the scripts (command, commandUnix, …) stay on this computer
-                options = StackWidgets.PublicOptions(w),
+                options = StackWidgets.PublicOptions(w, this, petStore, legacyPetHtml),
             }),
         }),
         // cameras: only how often the Camera widget may ask for a picture; the addresses and names stay on this computer
@@ -760,6 +771,66 @@ public sealed class SteamConfig
     public string? ApiKey { get; set; }
 }
 
+/// <summary>Desktop pet settings and optional OpenAI/Gemini-compatible chat API credentials (kept on this computer).</summary>
+public sealed class PetConfig
+{
+    public string DefaultPetId { get; set; } = PetStore.BuiltinId;
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool LlmEnabled { get; set; }
+    public string ApiUrl { get; set; } = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
+    /// <summary>Write-only: Settings never receives the key back (<see cref="Redact"/>).</summary>
+    public string? ApiKey { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? ApiKeySet { get; set; }
+    public string Model { get; set; } = "gemini-2.5-flash";
+    public string SystemPrompt { get; set; } = "";
+
+    internal static void Redact(System.Text.Json.Nodes.JsonObject config)
+    {
+        if (config["pet"] is not System.Text.Json.Nodes.JsonObject pet) return;
+        var set = pet["apiKey"] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue<string>(out var k) && k.Length > 0;
+        pet.Remove("apiKey");
+        pet["apiKeySet"] = set;
+    }
+
+    internal static bool KeepApiKey(AgentConfig? proposed, PetConfig stored)
+    {
+        if (proposed?.Pet is not { } pet) return false;
+        pet.ApiKeySet = null;
+        if (pet.ApiKey is null)
+        {
+            if (string.IsNullOrEmpty(stored.ApiKey)) return false;
+            var sameEndpoint = string.Equals(pet.ApiUrl?.Trim().TrimEnd('/'), stored.ApiUrl?.Trim().TrimEnd('/'), StringComparison.OrdinalIgnoreCase);
+            if (!sameEndpoint) return false;
+            pet.ApiKey = stored.ApiKey;
+            return true;
+        }
+        if (pet.ApiKey == "")
+        {
+            pet.ApiKey = null;
+            return true;
+        }
+        return false;
+    }
+
+    internal static PetConfig Normalized(PetConfig? p)
+    {
+        p ??= new();
+        p.ApiKeySet = null;
+        var id = p.DefaultPetId?.Trim() ?? "";
+        p.DefaultPetId = PetStore.ValidId(id) ? id : PetStore.BuiltinId;
+        p.ApiUrl = (p.ApiUrl ?? "").Trim();
+        if (p.ApiUrl.Length > 512) p.ApiUrl = p.ApiUrl[..512];
+        p.Model = (p.Model ?? "").Trim();
+        if (p.Model.Length > 128) p.Model = p.Model[..128];
+        p.SystemPrompt = (p.SystemPrompt ?? "").Trim();
+        if (p.SystemPrompt.Length > 2000) p.SystemPrompt = p.SystemPrompt[..2000];
+        p.ApiKey = string.IsNullOrWhiteSpace(p.ApiKey) ? null : p.ApiKey.Trim();
+        if (p.ApiKey is { Length: > 512 }) p.ApiKey = p.ApiKey[..512];
+        return p;
+    }
+}
+
 public sealed class HomeAssistantConfig
 {
     public string? Url { get; set; }
@@ -1080,6 +1151,7 @@ public sealed partial class ConfigStore(string path)
         c.Antigravity ??= new();
         c.OpenCode ??= new();
         c.Bridge ??= new(); // a hand-edited "bridge": null must not break /api/config or the clipboard poll
+        c.Pet = PetConfig.Normalized(c.Pet);
         c.LlamaSwap ??= new();
         c.LlamaSwap.Url = NormalizeLlamaSwapUrl(c.LlamaSwap.Url);
         c.LlamaSwap.RefreshSeconds = Math.Clamp(c.LlamaSwap.RefreshSeconds, 10, 3600);

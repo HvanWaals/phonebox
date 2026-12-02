@@ -1,0 +1,12 @@
+{
+  "id": "gemini-maiden",
+  "displayName": "Gemini娘",
+  "description": "蓝紫猫耳异色瞳Gemini。",
+  "spritesheetPath": "spritesheet.webp",
+  "spriteVersionNumber": 2,
+  "framesPerAction": 60,
+  "atlasCols": 30,
+  "subRows": 2,
+  "actions": 14,
+  "kind": "person"
+}

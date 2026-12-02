@@ -81,6 +81,8 @@ builder.Services.AddSingleton<AudioControl>();
 builder.Services.AddSingleton<AppCatalog>();
 builder.Services.AddSingleton(_ => new ShortcutIconUploads(Path.Combine(configDir, "icons")));
 builder.Services.AddSingleton(_ => new WallpaperStore(configDir));
+builder.Services.AddSingleton(_ => new PetStore(Path.Combine(configDir, "pets")));
+builder.Services.AddSingleton(_ => new PetChatService());
 builder.Services.AddSingleton<PairingCodes>();
 // The iOS app's cable link: usbmuxd reaches the app's loopback relay, and each authenticated pipe carries the
 // panel's TLS to the Wi-Fi listener above (see IosUsbBridge). It starts on its own and is quiet without an iPhone.
@@ -417,13 +419,16 @@ app.MapGet("/panel/{*file}", (string? file, HttpRequest req) =>
 {
     if (string.IsNullOrEmpty(file) && !req.Path.Value!.EndsWith('/')) return Results.Redirect("/panel/" + req.QueryString);
     file = string.IsNullOrEmpty(file) ? "index.html" : file;
-    // index.html, main.js, style.css… and the widget modules in widgets/
-    if (!System.Text.RegularExpressions.Regex.IsMatch(file, @"^(widgets/)?[A-Za-z0-9_.-]+$") || file.Contains("..")) return Results.NotFound();
+    // index.html, main.js, style.css… and the widget/pet modules in widgets/ and pets/
+    if (!System.Text.RegularExpressions.Regex.IsMatch(file, @"^(widgets/|pets/[A-Za-z0-9_-]+/)?[A-Za-z0-9_.-]+$") || file.Contains("..")) return Results.NotFound();
     var type = Path.GetExtension(file) switch
     {
         ".html" => "text/html; charset=utf-8",
         ".js" => "text/javascript; charset=utf-8",
         ".css" => "text/css; charset=utf-8",
+        ".json" => "application/json; charset=utf-8",
+        ".webp" => "image/webp",
+        ".png" => "image/png",
         _ => "application/octet-stream",
     };
     return AppPaths.Resource("www/" + file) is { } s ? Results.Stream(s, type) : Results.NotFound();
@@ -443,8 +448,9 @@ app.MapGet("/api/settings", (HttpRequest req, ConfigStore cfg, HttpResponse res)
         && req.Headers["Sec-Fetch-Mode"] == "cors"
         && req.Headers["Sec-Fetch-Dest"] == "empty";
     if (req.HttpContext.Connection.LocalPort == Port && !desktopSettingsFetch && settings["steam"] is JsonObject steam) steam.Remove("apiKey");
-    // the MQTT password is write-only for everyone, the desktop settings page included: it gets "passwordSet" instead
+    // the MQTT password and Pet AI API key are write-only for everyone, the desktop settings page included
     MqttConfig.Redact(settings);
+    PetConfig.Redact(settings);
     res.Headers["X-Config-Version"] = cfg.Version.ToString();
     return Results.Text(settings.ToJsonString(ConfigStore.WriteOpts), "application/json; charset=utf-8");
 });
@@ -466,8 +472,10 @@ app.MapPut("/api/settings", async (HttpRequest req, ConfigStore cfg, ControlDeck
     // Keep the configured secret if that redacted (or older) client sends it back as missing/null.
     if (ConfigStore.PreserveSteamApiKey(proposed, cfg.Get().Steam.ApiKey))
         body = JsonSerializer.Serialize(proposed, ConfigStore.WriteOpts);
-    // the page never has the MQTT password: a save without one keeps it, an empty one removes it
+    // the page never has the MQTT password or Pet API key: a save without one keeps it, an empty one removes it
     if (MqttConfig.KeepPassword(proposed, cfg.Get().Mqtt))
+        body = JsonSerializer.Serialize(proposed, ConfigStore.WriteOpts);
+    if (PetConfig.KeepApiKey(proposed, cfg.Get().Pet))
         body = JsonSerializer.Serialize(proposed, ConfigStore.WriteOpts);
     if (proposed?.Steam is { } steam)
     {
@@ -1181,15 +1189,18 @@ app.MapGet("/api/spectrum", (SpectrumAnalyzer spectrum) =>
 app.MapGet("/api/widget/{page}/{widget}", (string page, string widget, bool? force, CommandRunner runner) =>
     runner.Get(page, widget, force == true) is { } r ? Results.Json(r) : Results.NotFound());
 
-app.MapGet("/api/config", (ConfigStore cfg, HttpRequest req, ShortcutIconUploads icons, WallpaperStore wallpaper) =>
+app.MapGet("/api/config", (ConfigStore cfg, HttpRequest req, ShortcutIconUploads icons, WallpaperStore wallpaper, PetStore pets) =>
 {
     var settings = cfg.Get();
     var standby = req.HttpContext.Connection.LocalPort == usb.Port && usb.MatchesPhone(settings.DeviceSerial, req.Headers.Authorization);
+    var legacyPetHtml = (req.Headers.ContainsKey("X-PhoneBox-App") || RequestGate.IsIosApp(req.Headers))
+        && !req.Headers["X-PhoneBox-Capabilities"].ToString().Contains("pet", StringComparison.OrdinalIgnoreCase);
     return Results.Json(new
     {
         version = cfg.Version.ToString(),
         config = settings.ToPublic(req.Headers["X-PhoneBox-Device"].ToString(),
-            s => icons.Revision(s.Id) is { } up ? (up, true) : (ShortcutIcons.Revision(s), false), wallpaper.Revision(), standby)
+            s => icons.Revision(s.Id) is { } up ? (up, true) : (ShortcutIcons.Revision(s), false), wallpaper.Revision(), standby, petsRev: pets.CatalogRevision(),
+            legacyPetHtml: legacyPetHtml, petStore: pets)
     });
 });
 
@@ -1235,6 +1246,72 @@ app.MapDelete("/api/settings/wallpaper", (HttpRequest req, ConfigStore cfg, Wall
         cfg.Touch(); // also when a file stayed: the panel must load whatever is there now
         return error is null ? Results.Ok(new { version = cfg.VersionText })
             : Results.Json(new { error, version = cfg.VersionText }, statusCode: StatusCodes.Status409Conflict);
+    }
+});
+
+// Desktop pets: built-in Gemini娘 plus custom .codex-pet.zip uploads managed locally from Settings.
+app.MapGet("/api/pets", (ConfigStore cfg, PetStore pets) =>
+{
+    var p = cfg.Get().Pet;
+    return Results.Json(new
+    {
+        pets = pets.List(),
+        defaultPetId = string.IsNullOrWhiteSpace(p.DefaultPetId) ? PetStore.BuiltinId : p.DefaultPetId.Trim(),
+        llmEnabled = p.LlmEnabled && !string.IsNullOrWhiteSpace(p.ApiKey) && !string.IsNullOrWhiteSpace(p.ApiUrl),
+    });
+});
+
+app.MapGet("/api/pets/spritesheet", (string? id, string? v, PetStore pets, HttpResponse res) =>
+{
+    if (pets.ReadSpritesheet(id) is not { } found) return Results.NotFound();
+    res.Headers.CacheControl = v == found.Rev.ToString(CultureInfo.InvariantCulture)
+        ? "private, max-age=31536000, immutable" : "no-store";
+    res.Headers.XContentTypeOptions = "nosniff";
+    return Results.File(found.Bytes, found.ContentType);
+});
+
+app.MapPost("/api/pets/chat", async (string? widget, string? pet, string? text, string? context,
+    HttpRequest req, ConfigStore cfg, PetStore pets, PetChatService chat, CancellationToken ct) =>
+{
+    var config = cfg.Get();
+    var deviceId = req.Headers["X-PhoneBox-Device"].ToString();
+    if (PanelWidgets.Find(config, deviceId, widget, "pet") is not { } w)
+        return Results.Json(new { ok = false, error = "Desktop pet widget is not active" }, statusCode: StatusCodes.Status403Forbidden);
+    if (w.Options is not null && w.Options.TryGetValue("allowChat", out var ac) && ac.ValueKind == JsonValueKind.False)
+        return Results.Json(new { ok = false, error = "Chat is disabled for this widget" }, statusCode: StatusCodes.Status403Forbidden);
+    if (string.IsNullOrWhiteSpace(text))
+        return Results.BadRequest(new { ok = false, error = "Message is empty" });
+
+    var petId = string.IsNullOrWhiteSpace(pet) ? config.Pet.DefaultPetId : pet.Trim();
+    var summary = pets.Find(petId) ?? PetStore.BuiltinSummary;
+    var res = await chat.ChatAsync(config.Pet, summary, widget ?? "pet", text, context, ct);
+    return Results.Json(new { ok = res.Ok, reply = res.Reply, mood = res.Mood, error = res.Error });
+});
+
+app.MapPost("/api/settings/pets", async (HttpRequest req, ConfigStore cfg, PetStore pets) =>
+{
+    var configVersion = req.Headers["X-Config-Version"].ToString();
+    if (cfg.VersionConflict(configVersion)) return Results.Json(new { error = ConfigStore.Conflict }, statusCode: StatusCodes.Status409Conflict);
+    var bytes = await PetStore.ReadBounded(req.Body);
+    lock (IconCommit)
+    {
+        if (cfg.VersionConflict(configVersion)) return Results.Json(new { error = ConfigStore.Conflict }, statusCode: StatusCodes.Status409Conflict);
+        var (err, saved) = pets.SaveZip(bytes);
+        if (err is not null) return Results.BadRequest(new { error = err });
+        cfg.Touch();
+        return Results.Ok(new { version = cfg.VersionText, pet = saved, pets = pets.List() });
+    }
+});
+
+app.MapDelete("/api/settings/pets/{id}", (string id, HttpRequest req, ConfigStore cfg, PetStore pets) =>
+{
+    lock (IconCommit)
+    {
+        if (cfg.VersionConflict(req.Headers["X-Config-Version"])) return Results.Json(new { error = ConfigStore.Conflict }, statusCode: StatusCodes.Status409Conflict);
+        var error = pets.Remove(id);
+        if (error is not null) return Results.BadRequest(new { error });
+        cfg.Touch();
+        return Results.Ok(new { version = cfg.VersionText, pets = pets.List() });
     }
 });
 
